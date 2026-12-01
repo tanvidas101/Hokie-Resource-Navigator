@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hokie Resource Navigator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;800&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a single guided column (step rail → question card → matched resources), with a persistent "need help now" strip.
+   Accessibility target: WCAG 2.1 AA (VT Policy 7215 / ADA Title II). */
+:root{
+  --maroon:#861F41; --orange:#C9600F; --orange-ink:#9A4508; --orange-soft:#FBE6D4;
+  --bg:#F7F4F5; --surface:#FFFFFF; --ink:#24171C; --muted:#5F4E55; --line:#E4DADE; --control:#8C7A81;
+  --maroon-tint:#F3E6EB; --alert-bg:#FDECEC; --alert-ink:#8A1C1C;
+  --f-display:"Bitter",Georgia,serif; --f-body:"Public Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --maroon:#E07FA0; --orange:#F0A262; --orange-ink:#F0A262; --orange-soft:#3A2618;
+  --bg:#171113; --surface:#22191C; --ink:#F2EAED; --muted:#BCA9B0; --line:#3A2C31; --control:#9C8890;
+  --maroon-tint:#33212A; --alert-bg:#3A1C1C; --alert-ink:#F3B1B1; color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg);color:var(--ink);font:16px/1.55 var(--f-body)}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--maroon)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:absolute;left:12px;top:-60px;background:var(--maroon);color:var(--surface);padding:10px 16px;border-radius:8px;font-weight:700;z-index:10}
+.skip:focus{top:12px}
+
+/* Urgent strip */
+.urgent{background:var(--alert-bg);color:var(--alert-ink);font-size:14px}
+.urgent .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;padding-block:9px;align-items:center}
+.urgent-title{font-weight:700;margin:0}
+.urgent ul{display:contents;list-style:none}
+.urgent a{color:inherit}
+.num{font-family:var(--f-mono);white-space:nowrap}
+
+/* Header */
+header .wrap{padding-block:36px 8px;display:grid;gap:10px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--orange-ink);font-weight:700;margin:0}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0;color:var(--maroon);text-wrap:balance}
+.lede{margin:0;color:var(--muted);max-width:58ch;font-size:17px}
+
+/* Step rail */
+.rail{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:26px 0 18px;padding:0;list-style:none}
+.rail li{border-top:4px solid var(--line);padding-top:8px;font-size:13px;color:var(--muted);min-width:0}
+.rail li b{display:block;font-family:var(--f-mono);font-weight:500;font-size:12px}
+.rail li.done{border-color:var(--maroon);color:var(--ink)}
+.rail li.now{border-color:var(--orange);color:var(--ink);font-weight:600}
+
+/* Panel */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,4vw,30px);display:grid;gap:18px;margin-bottom:28px}
+.panel h2{font-family:var(--f-display);font-weight:600;font-size:clamp(22px,4vw,28px);margin:0;line-height:1.2;text-wrap:balance}
+.panel h2:focus{outline:none}
+.panel h2:focus-visible{outline:3px solid var(--orange)}
+.hint{margin:-10px 0 0;color:var(--muted)}
+
+.needs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.need{width:100%;height:100%;text-align:left;background:var(--bg);border:1.5px solid var(--control);border-radius:10px;padding:14px 16px;display:grid;gap:2px;align-content:start;transition:border-color .15s,background .15s}
+.need:hover{border-color:var(--maroon);background:var(--maroon-tint)}
+.need .t{font-weight:700}
+.need .d{font-size:14px;color:var(--muted)}
+.need.unsure{border-style:dashed}
+
+fieldset.opts{display:grid;gap:8px;border:0;margin:0;padding:0;min-width:0}
+fieldset.opts legend{font-weight:700;padding:0;margin-bottom:8px}
+.opt{text-align:left;background:var(--bg);border:1.5px solid var(--control);border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.opt:hover{border-color:var(--maroon)}
+.opt[aria-checked="true"]{border-color:var(--maroon);background:var(--maroon-tint)}
+.opt .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--control);flex:none}
+.opt[aria-checked="true"] .dot{border-color:var(--maroon);background:radial-gradient(var(--maroon) 45%,transparent 50%)}
+.follow{border-left:3px solid var(--orange);padding-left:14px}
+
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.btn{border:none;border-radius:999px;padding:11px 22px;font-weight:700;background:var(--maroon);color:var(--surface)}
+.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.ghost{background:none;border:none;color:var(--muted);text-decoration:underline;padding:8px 0}
+.err{color:var(--alert-ink);font-weight:600;margin:0}
+
+/* Results */
+.crisis{background:var(--alert-bg);color:var(--alert-ink);border-radius:10px;padding:16px 18px;display:grid;gap:6px}
+.crisis h3{margin:0;font-size:17px}
+.crisis p{margin:0}
+.res{border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:grid;gap:12px;background:var(--surface)}
+.res.top{border:2px solid var(--maroon)}
+.tag{justify-self:start;font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--orange-soft);color:var(--orange-ink);margin:0}
+.res.top .tag{background:var(--maroon);color:var(--surface)}
+.res h3{font-family:var(--f-display);font-weight:600;font-size:21px;margin:0}
+.res p{margin:0}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:0}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.mono{font-family:var(--f-mono)}
+.copy{border:1px solid var(--control);background:none;border-radius:6px;font-size:12px;padding:2px 8px;margin-left:6px;color:var(--muted);min-height:24px}
+.steps,.prep{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.steps label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.steps input{margin-top:4px;accent-color:var(--maroon);width:18px;height:18px;flex:none}
+.steps input:checked+span{text-decoration:line-through;color:var(--muted)}
+.prep{background:var(--bg);border-radius:10px;padding:12px 14px}
+.prep li{padding-left:18px;position:relative}
+.prep li::before{content:"";position:absolute;left:2px;top:.65em;width:7px;height:7px;border-radius:50%;background:var(--orange)}
+.stepshead{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted);margin:0}
+.list{display:grid;gap:14px}
+
+/* Browse */
+details.browse{margin-bottom:28px}
+details.browse summary{cursor:pointer;font-weight:700;color:var(--maroon);padding:6px 0}
+.dir{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin:8px 0 0;padding:0;list-style:none}
+.dir li{border-top:2px solid var(--line);padding-top:8px;font-size:14px;min-width:0}
+.dir b{display:block;font-size:15px}
+.dirgroup h2{font-family:var(--f-display);font-weight:600;font-size:18px;color:var(--maroon);margin:22px 0 0}
+
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer .wrap{padding-block:20px 36px;display:grid;gap:6px}
+@media (max-width:520px){.rail li span{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#panel-title">Skip to the navigator</a>
+
+<aside class="urgent" aria-labelledby="urgent-title"><div class="wrap">
+  <p class="urgent-title" id="urgent-title">In danger right now?</p>
+  <ul>
+    <li>Emergency <a class="num" href="tel:911">911</a></li>
+    <li>Cook Counseling 24/7 <a class="num" href="tel:+15402316557">540-231-6557</a></li>
+    <li>VT Police non-emergency <a class="num" href="tel:+15403824343">540-382-4343</a></li>
+    <li>988 Suicide &amp; Crisis Lifeline <a class="num" href="tel:988">988</a></li>
+  </ul>
+</div></aside>
+
+<header><div class="wrap">
+  <p class="eyebrow">Virginia Tech · Blacksburg campus</p>
+  <h1>Hokie Resource Navigator</h1>
+  <p class="lede">Tell us what's going on. Answer a few quick questions and we'll point you to the right VT resource, how to reach it, and exactly what to do next.</p>
+</div></header>
+
+<main class="wrap" id="main">
+  <ol class="rail" id="rail" aria-label="Progress">
+    <li data-s="1"><b>STEP 1</b><span>I need help…</span></li>
+    <li data-s="2"><b>STEP 2</b><span>A few questions</span></li>
+    <li data-s="3"><b>STEP 3</b><span>Your VT resources</span></li>
+    <li data-s="4"><b>STEP 4</b><span>Next steps</span></li>
+  </ol>
+  <section class="panel" id="panel" aria-labelledby="panel-title"></section>
+  <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+
+  <details class="browse" id="browse">
+    <summary>Browse all resources by category</summary>
+    <div id="dir"></div>
+  </details>
+</main>
+
+<footer><div class="wrap">
+  <p style="margin:0">Prototype by Team 9 for VT Student Success · Fall 2026 (Sept. 15 – Nov. 29). Not an official Virginia Tech site.</p>
+  <p style="margin:0">Contact details were checked against official vt.edu pages in October and November 2026. Always confirm hours on the resource's website before you go.</p>
+</div></footer>
+
+<script>
+const R = {
+  cook:{name:"Cook Counseling Center",what:"Free, confidential counseling for VT students: individual sessions, groups, and crisis support.",
+    where:"220 Gilbert St., Suite 2400",phone:"540-231-6557",hours:"Business hours for scheduling; phone answered 24/7 for crises",url:"https://ucc.vt.edu/index.html",
+    steps:["Call 540-231-6557 during business hours to set up a first appointment","If it's after hours and you feel unsafe, call the same number right away","Skip email for personal details (it isn't confidential)"],
+    prep:["Jot down what's been going on and for how long","Have your class schedule handy so you can pick a time"]},
+  shc:{name:"Schiffert Health Center",what:"Primary care, urgent care, pharmacy, lab, vaccines, and gynecology for students.",
+    where:"McComas Hall, 895 Washington St. SW",phone:"540-231-6444",hours:"Mon–Thu 8–5 · Fri 9–5 · Sat 9–noon (urgent care only)",url:"https://healthcenter.vt.edu/index.html",
+    steps:["Book through the Healthy Hokies Portal, or call 540-231-6444","After hours, call the same number for the advice nurse","They don't book appointments by email"],
+    prep:["Bring your Hokie Passport and insurance card","List your symptoms and any medicines you take"]},
+  wellness:{name:"Hokie Wellness",what:"Help with stress, sleep, nutrition, alcohol and drug education, and healthy habits.",
+    where:"Part of Schiffert Health Center",phone:"540-231-2233",hours:"Weekdays; check website",url:"https://hokiewellness.vt.edu/index.html",
+    steps:["Call 540-231-2233 to ask about workshops or one-on-one sessions","Look for upcoming events on the website","If stress is affecting daily life, also contact Cook Counseling"],
+    prep:["Pick one habit you most want to change","Notice how you're sleeping, eating, and feeling this week"]},
+  timely:{name:"TimelyCare",what:"Free virtual emotional support, scheduled counseling, health coaching, and self-care resources.",
+    url:"https://ucc.vt.edu/timelycare.html",
+    steps:["Read how TimelyCare works on Cook Counseling's website","Follow the sign-up steps there with your VT email","In a crisis, call Cook Counseling's 24/7 line at 540-231-6557 or call or text 988"],
+    prep:["Find a private, quiet spot for your session","Think about what you most want to talk about"]},
+  dos:{name:"Dean of Students Office",what:"Your first stop when life gets in the way: family emergencies, absences, basic needs, and not knowing where to turn.",
+    where:"109 New Hall West, 190 West Campus Dr.",phone:"540-231-3787",email:"dean.students@vt.edu",hours:"Mon–Fri 8–5 · after hours, call VT Police at 540-382-4343 for the on-call dean",url:"https://dos.vt.edu/index.html",
+    steps:["Call 540-231-3787 or email dean.students@vt.edu","Briefly describe what's happening and which classes are affected","Ask whether they can notify your professors about an absence"],
+    prep:["Write a short summary of what happened and when","List the classes and professors affected","Write down the name of the staff member you talk to"]},
+  tutoring:{name:"Student Success Center: Tutoring",what:"Free peer tutoring for many popular courses, in person or online.",
+    where:"Gilbert Place, 2nd floor",hours:"Fall and spring semesters",url:"https://studentsuccess.vt.edu/tutoring-program.html",
+    steps:["Check which courses have tutoring on the website","Book a session through Navigate or Knack","Also visit your professor's or TA's office hours"],
+    prep:["Bring your notes and a recent assignment","Write down the exact problems you're stuck on"]},
+  coaching:{name:"Student Success Center: Academic Coaching",what:"Helps you improve study habits, time management, test prep, and note-taking.",
+    url:"https://studentsuccess.vt.edu/coaching.html",
+    steps:["Read about academic coaching on the website and request a session","Pick one habit to work on first, like planning your week or prepping for a test"],
+    prep:["Bring your syllabi and a calendar of upcoming exams and deadlines","Think about when and where you usually study"]},
+  advising:{name:"Student Academic Advising",what:"Helps you understand degree requirements, find your advisor, and plan future courses.",
+    url:"https://student.advising.vt.edu/index.html",
+    steps:["Use the website to find your academic advisor","Book a meeting with your advisor before course request opens"],
+    prep:["Run a degree audit (DARS) in Hokie SPA before you meet","Bring a list of courses you're considering and your questions"]},
+  registrar:{name:"Office of the University Registrar",what:"Runs course request, registration, and add/drop, and helps with registration problems and your academic records.",
+    where:"Student Services Building, Suite 250, 800 Washington St. SW",phone:"540-231-6252",email:"registrar@vt.edu",hours:"Mon–Fri 8–5",url:"https://registrar.vt.edu/Enrollment.html",
+    steps:["Check registration dates on the Registrar's website","Watch the step-by-step registration tutorial videos","Check Hokie SPA for holds; you can't register with one on your account"],
+    prep:["Write down the exact error message and the course's CRN","Have your student ID number ready"]},
+  writing:{name:"Writing Center",what:"A long-running, free service that coaches you on any writing: brainstorming, drafts, citations, and editing, for any class.",
+    where:"Newman Library, 2nd floor (Learning Commons)",phone:"540-231-9270",hours:"See schedule online; drop-ins often available",url:"https://lib.vt.edu/study-learn/writing-center.html",
+    steps:["Book at vt.mywconline.com (in person or online)","Book early before big deadlines, since slots fill up"],
+    prep:["Bring the assignment prompt and whatever you have so far","Decide what you want help with most, like structure or citations"]},
+  commlab:{name:"CommLab (public speaking help)",what:"Free coaching for every part of a speech or presentation: topic, organization, slides, and delivery. Practice runs can be recorded.",
+    where:"Newman Library, 2nd floor, Rooms 2032 and 2034",email:"communicationlab@vt.edu",hours:"Mon–Thu 12–6 p.m.",url:"https://lib.vt.edu/study-learn/comm-lab.html",
+    steps:["Book an appointment at commlab.vt.edu/appointments.html (strongly suggested)","Say when you book if you want your practice recorded","Run through your talk out loud with a coach"],
+    prep:["Bring the assignment instructions, your outline, and your slides","Know your time limit and when you present"]},
+  research:{name:"Office of Undergraduate Research",what:"Helps you find research opportunities with VT faculty in any field, plus funding and chances to present your work.",
+    url:"https://www.research.undergraduate.vt.edu/",
+    steps:["Read the Getting Started Guide on the website","Search the research opportunities database","Visit OUR Ambassador office hours or sign up for the weekly newsletter"],
+    prep:["Think about which topics or professors interest you","Have a short, up-to-date resume ready"]},
+  integrity:{name:"Office of Undergraduate Academic Integrity (Honor System)",what:"Explains the Undergraduate Honor Code and handles academic misconduct cases, with an educational focus.",
+    url:"https://honorsystem.vt.edu/",
+    steps:["Read the Honor Code on the website","Not sure what's allowed on an assignment? Ask your professor before you turn it in","If you've been reported, read how cases work; you may bring an advisor, but you speak for yourself"],
+    prep:["Save the assignment instructions, your drafts, and messages with your professor","Write down a timeline while it's fresh"]},
+  ssd:{name:"Services for Students with Disabilities",what:"Academic accommodations such as extended test time, note-taking, and accessible housing.",
+    where:"Lavery Hall, Suite 310, 430 Old Turner St.",phone:"540-231-3788",email:"ssd@vt.edu",hours:"Mon–Fri 8–5",url:"https://ssd.vt.edu/index.html",
+    steps:["Read “How to Connect with SSD” on their website","Contact SSD at 540-231-3788 or ssd@vt.edu to start","Once approved, send your accommodation letters to professors each semester"],
+    prep:["Gather any documentation you have (it's okay if you don't have it yet)","Think about which classes or tests are hardest and why"]},
+  finaid:{name:"Scholarships and Financial Aid",what:"FAFSA, grants, loans, scholarships, work-study, and changes to your aid.",
+    where:"Student Services Building, Suite 200, 800 Washington St. SW",phone:"540-231-5179",email:"finaid@vt.edu",url:"https://finaid.vt.edu/index.html",
+    steps:["Check your aid status and to-do items in Hokie SPA","Call 540-231-5179 or email finaid@vt.edu with your student ID","If your family's finances changed, ask about a special circumstances review"],
+    prep:["Have your student ID and any letters or emails about your aid","Write down your questions before you call"]},
+  scholarships:{name:"Scholarship Central",what:"Where you find and apply for Virginia Tech scholarships.",
+    url:"https://vt.academicworks.com/",
+    steps:["Sign in with your VT account","Browse the scholarships you qualify for and note each deadline","Questions about your aid package? Contact Scholarships and Financial Aid"],
+    prep:["Draft a short personal statement you can adapt","List your activities, jobs, and achievements in one place"]},
+  bursar:{name:"Bursar's Office",what:"Tuition bills, payment options, refunds, and student account balances.",
+    url:"https://www.bursar.vt.edu/index.html",
+    steps:["Check your bill, balance, and payment deadlines through the Bursar's website","Contact the Bursar's Office before a deadline if you can't pay on time","If aid hasn't reached your account yet, also contact Scholarships and Financial Aid"],
+    prep:["Have your student ID and a copy of your bill ready","Know your payment deadline"]},
+  emergency:{name:"Student Emergency Fund",what:"Limited emergency money for eligible students facing an unexpected financial crisis.",
+    url:"https://dos.vt.edu/office/emergencyfund.html",
+    steps:["Read the eligibility rules on the website","Apply through the website; funds are limited","Not sure you qualify? Call the Dean of Students Office at 540-231-3787"],
+    prep:["Be ready to explain the emergency and what it costs","Gather any bills or receipts"]},
+  market:{name:"The Market of Virginia Tech",what:"Free food for any VT student: a drop-in pantry plus a weekly grocery program.",
+    where:"801 University City Blvd.",hours:"Open market hours posted online",url:"https://foodaccess.vt.edu/index.html",
+    steps:["Drop in during open hours. No sign-up, forms, or screening.","For weekly groceries, fill out the interest form (spaces are limited)","Not sure which program fits? Ask the Dean of Students Office"],
+    prep:["Bring your Hokie Passport and a bag"]},
+  pantries:{name:"Food Share Cabinets (grab-and-go pantries)",what:"Stocked cabinets in more than two dozen campus buildings with snacks and take-home food. Open to everyone.",
+    url:"https://foodaccess.vt.edu/vt_food_share_coalition.html",
+    steps:["Use the map on the Food Share Coalition page to find a cabinet near you","Take what you need; there's no sign-up or eligibility check","Need food more often? The Market of Virginia Tech can help"],
+    prep:["Bring a bag","Check the map first, since each cabinet stocks different items"]},
+  veterans:{name:"Office of Veteran Services",what:"Helps veterans, service members, and military family members use VA education benefits at VT.",
+    phone:"540-231-5815",email:"veteran@vt.edu",url:"https://veterans.vt.edu/",
+    steps:["Apply for your education benefits through the VA","Send your Certificate of Eligibility (COE) to Veteran Services","Complete the VA enrollment certification form in Hokie SPA every semester you use benefits"],
+    prep:["Have your COE or benefits letter and your class schedule ready","Start early: setting up benefits can take about 60 days"]},
+  cpd:{name:"Career and Professional Development",what:"Resume reviews, internship and job search, interview practice, and career advising.",
+    where:"Smith Career Center, 870 Washington St. SW",phone:"540-231-6241",email:"cpd@vt.edu",hours:"Mon–Fri 8–5",url:"https://career.vt.edu/channels/career-advising/",
+    steps:["Log in to Handshake at vt.joinhandshake.com with your VT PID","Book a career advising appointment in Handshake","Check Handshake for upcoming career fairs"],
+    prep:["Bring a draft resume, even a rough one","Have a job posting or two in mind"]},
+  handshake:{name:"Handshake",what:"VT's online career platform: search jobs and internships, connect with employers, and find career events.",
+    url:"https://career.vt.edu/resources/handshake/",
+    steps:["Log in at vt.joinhandshake.com with your VT PID","Fill out your profile so employers can find you","Search and apply for jobs and internships, and save upcoming events"],
+    prep:["Have an up-to-date resume to upload","Know what kind of job or internship you want"]},
+  outfitters:{name:"Career Outfitters",what:"Free donated professional clothing for interviews, career fairs, and professional events.",
+    url:"https://career.vt.edu/channels/career-outfitters/",
+    steps:["Check the website for how to visit and what's available","Go well before your interview or event so you have time to find a fit"],
+    prep:["Know the date of your interview or event","Know your sizes"]},
+  fairs:{name:"Career Fairs and Professional Events",what:"Meet employers, learn about industries, and explore jobs and internships.",
+    url:"https://career.vt.edu/events/",
+    steps:["Check the events calendar for upcoming fairs","Register in Handshake if the event asks you to","Bring copies of your resume"],
+    prep:["Look up which employers are coming","Practice a 30-second introduction about yourself"]},
+  abroad:{name:"Global Education Office (Study Abroad)",what:"Helps you find, pay for, and apply to study abroad programs.",
+    where:"526 Prices Fork Rd.",phone:"540-231-5888",email:"vtabroad@vt.edu",hours:"Phone Mon–Fri 8–5; walk-in peer advising hours posted online",url:"https://globaleducation.vt.edu/",
+    steps:["Drop in during walk-in peer advising hours, or email vtabroad@vt.edu for a Zoom appointment","Talk with your academic advisor about how courses abroad will count","Ask about study abroad scholarships"],
+    prep:["Start planning about a year ahead","Have a few places or programs in mind, and your degree plan"]},
+  gobbler:{name:"GobblerConnect",what:"Explore student organizations, campus events, and ways to get involved.",
+    url:"https://gobblerconnect.vt.edu/home_login",
+    steps:["Log in with your VT account","Search organizations by interest and browse upcoming events","Message an organization or go to one of its events"],
+    prep:["List a few interests or causes you care about"]},
+  campuslife:{name:"Student Engagement and Campus Life",what:"Student organizations, campus activities, student centers, and involvement opportunities.",
+    url:"https://campuslife.vt.edu/index.html",
+    steps:["Browse student organizations and campus activities on the website","See what's happening at the student centers this week"],
+    prep:["Think about how much time you can give each week"]},
+  engage:{name:"VT Engage",what:"Community service, leadership education, service learning, and civic engagement.",
+    url:"https://engage.vt.edu/index.html",
+    steps:["Browse service and leadership opportunities on the website","Sign up for a program or volunteer event that fits your schedule"],
+    prep:["Know your weekly availability","Think about causes you care about"]},
+  source:{name:"The Source",what:"Support for recognized student organizations: supplies, printing, equipment, and other resources.",
+    url:"https://campuslife.vt.edu/Student_Orgs/The_Source.html",
+    steps:["Check the website for what's available to your organization","Plan supplies, printing, or equipment ahead of your event"],
+    prep:["Know your event date and exactly what you need","Have your organization's details ready"]},
+  nsfp:{name:"New Student and Family Programs",what:"Orientation information and transition support for new first-year and transfer students.",
+    url:"https://students.vt.edu/transition/about.html",
+    steps:["Check the website for orientation and transition resources","Having a hard time adjusting? The Dean of Students Office can help too"],
+    prep:["Write down what's been confusing or hard so far"]},
+  hokiesfirst:{name:"Hokies First Peer Mentoring",what:"Free peer mentoring for first-generation freshmen and sophomores: advice, encouragement, and connections to campus resources.",
+    url:"https://dos.vt.edu/First-Gen/first-peer-mentor.html",
+    steps:["Fill out the application form on the website","Meet your peer mentor and join the monthly get-togethers"],
+    prep:["Think about what's been hardest so far","Bring the questions you've been nervous to ask"]},
+  it:{name:"4Help: Technology Support",what:"Help with VT accounts, PID passwords, Duo, Wi-Fi, Canvas access, and software.",
+    phone:"540-231-4357",url:"https://it.vt.edu/it_services.html",
+    steps:["Call 540-231-4357 to talk with a consultant","Or submit a ticket at 4help.vt.edu"],
+    prep:["Note your device, browser, and the exact error message","Have your PID ready (never share your password)"]},
+  ombuds:{name:"Ombuds Office",what:"Confidential, neutral help sorting out a conflict or unfair situation with a professor, advisor, office, or another person.",
+    url:"https://ombuds.vt.edu/",
+    steps:["Visit ombuds.vt.edu and open “Connecting with the Ombuds”","Talk through your options; nothing moves forward without your OK","The Ombuds can't investigate or change decisions, but can help you find who can"],
+    prep:["Write a short timeline of what happened","Think about what outcome you'd like"]},
+  housing:{name:"Housing and Residence Life",what:"On-campus housing, room changes, roommate issues, and maintenance.",
+    url:"https://housing.vt.edu/",
+    steps:["Talk to your RA first for roommate or hall issues","Submit maintenance requests through the housing website","For room changes or contracts, contact Housing and Residence Life"],
+    prep:["Have your hall and room number ready","Take photos of any maintenance problem"]},
+  intl:{name:"Immigration Advising (international students)",what:"Visa status, I-20/DS-2019, work authorization (CPT/OPT), and travel signatures for international students.",
+    url:"https://international.vt.edu/Immigration-Services/immigration-advising.html",
+    steps:["Check the immigration advising page for advising hours","Ask before you drop below full-time or change programs"],
+    prep:["Have your passport, visa, and I-20 or DS-2019 ready","Write down your questions and any deadlines"]}
+};
+
+const CATS = [
+  ["Academic Support and Tutoring",["tutoring","coaching","advising","registrar","writing","commlab","research","integrity"]],
+  ["Financial Assistance",["finaid","scholarships","bursar","emergency","market","pantries"]],
+  ["Career Development",["cpd","handshake","outfitters","fairs"]],
+  ["Health and Wellness",["shc","cook","wellness","timely"]],
+  ["Campus Involvement and Student Organizations",["gobbler","campuslife","engage","source","abroad"]],
+  ["General Student Support Services",["dos","ssd","it","nsfp","hokiesfirst","veterans"]],
+  ["More campus offices",["ombuds","housing","intl"]]
+];
+
+/* Each answer leads to at most two resources: a best match and one backup.
+   An answer with "f" asks one short follow-up question first. */
+const NEEDS = [
+  {id:"mental",t:"Stress, anxiety, or my mental health",d:"Feeling overwhelmed, down, or not like myself",
+    q:"Which sounds closest?",o:[
+      ["I want to talk to someone",null,{q:"How would you like to talk?",o:[
+        ["In person, on campus",["cook","wellness"]],
+        ["Online, from wherever I am",["timely","cook"]]]}],
+      ["Stress and sleep are wearing me down",["wellness","timely"]],
+      ["Something happened and it's affecting my classes",["dos","cook"]]]},
+  {id:"health",t:"I'm sick, hurt, or have a health question",d:"Appointments, prescriptions, vaccines",
+    q:"What do you need?",o:[
+      ["I'm sick or injured",["shc"]],
+      ["Prescriptions, vaccines, or a checkup",["shc"]],
+      ["Help with habits: sleep, food, alcohol",["wellness","shc"]]]},
+  {id:"academic",t:"A class is going badly",d:"Grades, studying, papers, presentations",
+    q:"What's going on with the class?",o:[
+      ["I don't understand the material",["tutoring","coaching"]],
+      ["Study habits, time management, or test prep",["coaching","tutoring"]],
+      ["A paper or writing assignment",["writing","tutoring"]],
+      ["A presentation or speech",["commlab","writing"]],
+      ["I missed class or deadlines because of an emergency",["dos"]],
+      ["A cheating or plagiarism concern",["integrity","ombuds"]]]},
+  {id:"plan",t:"Courses, registration, or my degree",d:"Advising, course request, research, study abroad",
+    q:"What do you need help with?",o:[
+      ["Choosing courses or understanding degree requirements",["advising"]],
+      ["Course request or registration problems",["registrar","advising"]],
+      ["My advisor",null,{q:"Which is it?",o:[
+        ["I don't know who my advisor is",["advising"]],
+        ["I'm having a problem with my advisor",["ombuds","advising"]]]}],
+      ["Changing or choosing a major",["advising","cpd"]],
+      ["Research or study abroad",null,{q:"Which one?",o:[
+        ["Undergraduate research",["research","advising"]],
+        ["Studying abroad",["abroad","advising"]]]}]]},
+  {id:"money",t:"Money or food",d:"Paying for school, running short",
+    q:"Which fits best?",o:[
+      ["Paying for school",null,{q:"What's it about?",o:[
+        ["Financial aid or the FAFSA",["finaid","scholarships"]],
+        ["A tuition bill, payment, or refund",["bursar","finaid"]],
+        ["Finding scholarships",["scholarships","finaid"]],
+        ["Military or veteran education benefits",["veterans","finaid"]]]}],
+      ["I don't have enough to eat",null,{q:"What would help most?",o:[
+        ["Something to eat today",["pantries","market"]],
+        ["Groceries every week",["market","dos"]]]}],
+      ["An unexpected expense or emergency",["emergency","dos"]]]},
+  {id:"access",t:"Disability or accommodations",d:"Testing, notes, housing access",
+    q:"Where are you in the process?",o:[
+      ["I've never registered with SSD",["ssd"]],
+      ["I'm registered but something isn't working",["ssd","ombuds"]]]},
+  {id:"career",t:"Internships, jobs, or my career",d:"Resumes, interviews, what's next",
+    q:"What would help most?",o:[
+      ["Resume or interview help",["cpd","handshake"]],
+      ["Finding an internship or job",["handshake","fairs"]],
+      ["Meeting employers or going to a career fair",["fairs","outfitters"]],
+      ["Professional clothes for an interview or event",["outfitters"]],
+      ["Figuring out what career fits me",["cpd","advising"]]]},
+  {id:"involved",t:"Getting involved on campus",d:"Clubs, events, volunteering, leadership",
+    q:"What are you looking for?",o:[
+      ["Clubs, organizations, or events",["gobbler","campuslife"]],
+      ["Volunteering or leadership",["engage","gobbler"]],
+      ["I run a student org and need supplies or help",["source","campuslife"]]]},
+  {id:"conflict",t:"A conflict or something unfair",d:"Professor, office, or another person",
+    q:"Which describes it?",o:[
+      ["I want confidential advice on my options",["ombuds"]],
+      ["I feel unsafe or it's an emergency",["dos"]],
+      ["It's a roommate or residence hall issue",["housing","ombuds"]]]},
+  {id:"living",t:"Housing, tech, visa, or military status",d:"Where I live, my accounts, my status",
+    q:"Which one?",o:[
+      ["On-campus housing or my room",["housing"]],
+      ["Login, Duo, Wi-Fi, or Canvas problems",["it"]],
+      ["Visa or international student status",["intl"]],
+      ["I'm a veteran or military-connected student",["veterans","dos"]]]},
+  {id:"unsure",t:"I'm not sure where to start",d:"We'll start with the office that helps sort things out",unsure:true,
+    q:"Which is closest, even roughly?",o:[
+      ["It's personal and it's affecting school",["dos","cook"]],
+      ["It's mostly about classes",["dos","advising"]],
+      ["I'm new and still adjusting to VT",["nsfp","dos"]],
+      ["I'm the first in my family to go to college",["hokiesfirst","nsfp"]],
+      ["I honestly don't know",["dos"]]]}
+];
+
+const URG = [["Right now, today","now"],["This week","week"],["I'm planning ahead","later"]];
+const state = {step:1, need:null, sub:null, fu:null, urg:null, tried:false};
+const panel = document.getElementById("panel");
+const statusEl = document.getElementById("status");
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const NEWTAB = '<span class="sr-only"> (opens in a new tab)</span>';
+
+function announce(t){ statusEl.textContent=""; setTimeout(()=>{statusEl.textContent=t;},50); }
+function focusTitle(scroll){
+  const h=document.getElementById("panel-title");
+  if(!h) return;
+  h.focus({preventScroll:true});
+  if(scroll) panel.scrollIntoView({behavior:reduceMotion?"auto":"smooth",block:"start"});
+}
+function rail(){
+  document.querySelectorAll("#rail li").forEach(li=>{
+    const s=+li.dataset.s;
+    li.className = s<state.step?"done":s===state.step?"now":"";
+    if(s===state.step) li.setAttribute("aria-current","step"); else li.removeAttribute("aria-current");
+  });
+}
+
+function step1(scroll){
+  state.step=1; rail();
+  panel.innerHTML = `<h2 id="panel-title" tabindex="-1">I need help with…</h2><p class="hint">Pick the closest one. You can always go back.</p>
+  <ul class="needs">${NEEDS.map(n=>`<li><button class="need${n.unsure?" unsure":""}" data-id="${n.id}"><span class="t">${esc(n.t)}</span><span class="d">${esc(n.d)}</span></button></li>`).join("")}</ul>`;
+  panel.querySelectorAll(".need").forEach(b=>b.onclick=()=>{state.need=NEEDS.find(n=>n.id===b.dataset.id);state.sub=null;state.fu=null;state.urg=null;state.tried=false;step2(true);});
+  if(scroll!==undefined) focusTitle(scroll);
+}
+
+/* Radio-group buttons: one tab stop per group, arrow keys move the choice (WAI-ARIA radio group pattern). */
+function group(id,label,items,key,cls){
+  const sel=state[key];
+  return `<fieldset class="opts${cls?" "+cls:""}"><legend id="${id}">${esc(label)}</legend>
+  <div role="radiogroup" aria-labelledby="${id}" aria-required="true" style="display:grid;gap:8px">
+  ${items.map((o,i)=>`<button type="button" role="radio" class="opt" data-k="${key}" data-i="${i}" aria-checked="${sel===i}" tabindex="${(sel===i||(sel==null&&i===0))?0:-1}"><span class="dot" aria-hidden="true"></span><span>${esc(o[0])}</span></button>`).join("")}
+  </div></fieldset>`;
+}
+function followUp(){ const n=state.need; return state.sub==null?null:n.o[state.sub][2]||null; }
+function ready(){ return state.sub!=null && (!followUp()||state.fu!=null) && state.urg!=null; }
+
+function step2(fromStep1){
+  state.step=2; rail();
+  const n=state.need, f=followUp();
+  const missing=[];
+  if(state.sub==null) missing.push("question 1");
+  if(f&&state.fu==null) missing.push("the follow-up question");
+  if(state.urg==null) missing.push("how soon you need help");
+  panel.innerHTML = `<h2 id="panel-title" tabindex="-1">${esc(n.t)}</h2>
+  ${group("q-sub","1. "+n.q,n.o,"sub")}
+  ${f?group("q-fu","2. "+f.q,f.o,"fu","follow"):""}
+  ${group("q-urg",(f?"3":"2")+". How soon do you need help?",URG,"urg")}
+  ${state.tried&&!ready()?`<p class="err" id="err">Please answer ${missing.join(" and ")}.</p>`:""}
+  <div class="row"><button type="button" class="ghost" id="back">← Change topic</button><button type="button" class="btn" id="go" aria-disabled="${!ready()}" ${state.tried&&!ready()?`aria-describedby="err"`:""}>Show my resources</button></div>`;
+  panel.querySelectorAll(".opt").forEach(b=>{
+    const pick=(btn)=>{const k=btn.dataset.k,i=+btn.dataset.i; if(state[k]!==i){state[k]=i; if(k===`sub`){state.fu=null;}} step2(); const nb=panel.querySelector(`[data-k="${k}"][data-i="${i}"]`); nb&&nb.focus(); if(k===`sub`&&followUp()) announce("A follow-up question was added: "+followUp().q);};
+    b.onclick=()=>pick(b);
+    b.onkeydown=e=>{
+      const sibs=[...b.parentElement.querySelectorAll(".opt")], idx=sibs.indexOf(b);
+      let t=null;
+      if(e.key===`ArrowDown`||e.key===`ArrowRight`) t=sibs[(idx+1)%sibs.length];
+      if(e.key===`ArrowUp`||e.key===`ArrowLeft`) t=sibs[(idx-1+sibs.length)%sibs.length];
+      if(t){e.preventDefault();pick(t);}
+    };
+  });
+  panel.querySelector("#back").onclick=()=>step1(false);
+  panel.querySelector("#go").onclick=()=>{ if(ready()) step3(); else {state.tried=true; step2(); panel.querySelector("#err")&&panel.querySelector("#go").focus();} };
+  if(fromStep1) focusTitle(true);
+}
+
+function card(id,i){
+  const r=R[id];
+  const f=[];
+  if(r.where) f.push(["Where",esc(r.where)]);
+  if(r.phone) f.push(["Phone",`<span class="mono">${r.phone}</span><button type="button" class="copy" data-copy="${r.phone}" aria-label="Copy phone number ${r.phone}">Copy</button>`]);
+  if(r.email) f.push(["Email",`<span class="mono">${r.email}</span><button type="button" class="copy" data-copy="${r.email}" aria-label="Copy email ${r.email}">Copy</button>`]);
+  if(r.hours) f.push(["Hours",esc(r.hours)]);
+  f.push(["Website",`<a href="${r.url}" target="_blank" rel="noopener">${r.url.replace(/^https:\/\/(www\.)?/,"").replace(/\/(index\.html)?$/,"")}${NEWTAB}</a>`]);
+  return `<article class="res${i===0?" top":""}" aria-labelledby="r-${id}">
+    <p class="tag">${i===0?"Best match":"Also helpful"}</p>
+    <h3 id="r-${id}">${esc(r.name)}</h3><p>${esc(r.what)}</p>
+    <dl class="facts">${f.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h4 class="stepshead" id="s-${id}">Your next steps</h4>
+    <ul class="steps" aria-labelledby="s-${id}">${r.steps.map((s,j)=>`<li><label><input type="checkbox" id="c-${id}-${j}"><span>${esc(s)}</span></label></li>`).join("")}</ul>
+    <h4 class="stepshead" id="p-${id}">Before you go</h4>
+    <ul class="prep" aria-labelledby="p-${id}">${r.prep.map(s=>`<li>${esc(s)}</li>`).join("")}</ul>
+  </article>`;
+}
+
+function step3(){
+  state.step=3; rail();
+  const n=state.need, o=n.o[state.sub], f=followUp();
+  const pickO = f ? f.o[state.fu] : o;
+  const ids = pickO[1].slice(0,2), urg=URG[state.urg][1];
+  const crisisNeed = ["mental","conflict","unsure"].includes(n.id);
+  let crisis="";
+  if(urg===`now` && crisisNeed){
+    crisis=`<div class="crisis" role="note"><h3>If you might hurt yourself or someone else, get help now</h3>
+      <p>Call <b class="mono">911</b>, call Cook Counseling's 24/7 line at <b class="mono">540-231-6557</b>, or call or text <b class="mono">988</b>.</p></div>`;
+  } else if(urg===`now`){
+    crisis=`<div class="crisis" role="note"><h3>Need help today?</h3><p>Calling is faster than email. Use the phone number on your best match below. After 5 p.m. or on weekends, VT Police (<b class="mono">540-382-4343</b>) can reach the on-call dean.</p></div>`;
+  }
+  const summary = esc(o[0]) + (f? " · "+esc(pickO[0]) : "") + " · " + esc(URG[state.urg][0].toLowerCase());
+  panel.innerHTML = `<h2 id="panel-title" tabindex="-1">Here's where to go</h2>
+    <p class="hint">${summary}</p>
+    ${crisis}
+    <div class="list">${ids.map(card).join("")}</div>
+    <div class="row"><button type="button" class="ghost" id="back">← Change my answers</button><button type="button" class="btn" id="restart">Start over</button></div>`;
+  panel.querySelector("#back").onclick=()=>step2(true);
+  panel.querySelector("#restart").onclick=()=>step1(true);
+  panel.querySelectorAll("input[type=checkbox]").forEach(c=>c.onchange=()=>{state.step=4;rail();});
+  bindCopy(panel);
+  focusTitle(true);
+}
+
+function bindCopy(root){
+  root.querySelectorAll(".copy").forEach(b=>b.onclick=()=>{
+    const t=b.dataset.copy;
+    const done=()=>{b.textContent="Copied";announce("Copied "+t);setTimeout(()=>b.textContent="Copy",1500);};
+    try{navigator.clipboard.writeText(t).then(done,()=>sel(b));}catch(e){sel(b);}
+  });
+}
+function sel(b){const s=b.previousElementSibling;const r=document.createRange();r.selectNodeContents(s);const w=getSelection();w.removeAllRanges();w.addRange(r);announce("Selected "+s.textContent+". Press Control or Command plus C to copy.");}
+
+document.getElementById("dir").innerHTML = CATS.map(([c,ids],gi)=>`<section class="dirgroup" aria-labelledby="g-${gi}"><h2 id="g-${gi}">${esc(c)}</h2><ul class="dir">${ids.map(id=>{const r=R[id];
+  return `<li><b>${esc(r.name)}</b>${r.phone?`<span class="mono">${r.phone}</span> · `:""}<a href="${r.url}" target="_blank" rel="noopener">Website<span class="sr-only">: ${esc(r.name)} (opens in a new tab)</span></a></li>`;}).join("")}</ul></section>`).join("");
+step1();
+</script>
+</body>
+</html>
